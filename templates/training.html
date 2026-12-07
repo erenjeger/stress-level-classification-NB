@@ -44,7 +44,7 @@
     </form>
 
     <div class="training-field-map">
-      <h3>Format yang didukung</h3>
+      <h3>Format rekap skor faktor</h3>
       <p class="muted small">Pilih salah satu format. Jangan mencampur kolom rekap faktor dan kolom jawaban mentah dalam satu sheet.</p>
       <div class="field-map-grid">
         <div><span>Identitas</span><strong>ID NUMBER</strong></div>
@@ -57,6 +57,11 @@
         <div><span>Faktor 5</span><strong>Pengembangan Karir</strong></div>
         <div><span>Faktor 6</span><strong>Tanggung Jawab Kepada Orang Lain</strong></div>
         <div><span>Total (opsional)</span><strong>Total</strong></div>
+      </div>
+      <div class="training-aside-section training-method-note">
+        <h3>Format dataset jawaban item</h3>
+        <p class="muted small">Wajib: <code>employee_code</code>, <code>answer_1</code> sampai <code>answer_30</code>, serta enam kolom label <code>label_ketaksaan_peran</code>, <code>label_konflik_peran</code>, <code>label_beban_kuantitatif</code>, <code>label_beban_kualitatif</code>, <code>label_pengembangan_karir</code>, dan <code>label_tanggung_jawab</code>.</p>
+        <p class="muted small">Nilai jawaban harus bilangan bulat 1–7. Label harus persis Stres Ringan, Stres Sedang, atau Stres Berat. Kolom <code>department</code> opsional.</p>
       </div>
     </div>
   </section>
@@ -89,7 +94,7 @@
   {% if batches %}
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Batch</th><th>Nama file</th><th>Jenis data</th><th>Responden</th><th>Diimpor oleh</th><th>Waktu</th></tr></thead>
+        <thead><tr><th>Batch</th><th>Nama file</th><th>Jenis data</th><th>Jumlah data</th><th>Diimpor oleh</th><th>Waktu</th></tr></thead>
         <tbody>
         {% for batch in batches %}
           <tr>
