@@ -94,12 +94,12 @@
   {% if rows %}
     <div class="table-wrap">
       <table>
-        <thead><tr><th>ID</th><th>Responden</th><th>Departemen</th><th>Waktu</th><th>Total skor</th><th></th></tr></thead>
+        <thead><tr><th>Submission</th><th>ID Number</th><th>Departemen</th><th>Waktu</th><th>Total skor</th><th></th></tr></thead>
         <tbody>
         {% for row in rows %}
           <tr>
             <td class="table-id">#{{ row.id }}</td>
-            <td><strong>{{ row.employee_name }}</strong></td>
+            <td><strong>{{ row.employee_code or '—' }}</strong></td>
             <td>{{ row.department or '—' }}</td>
             <td>{{ row.submitted_at }}</td>
             <td class="numeric">{{ row.total_score }}</td>
