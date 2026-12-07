@@ -1,24 +1,73 @@
 {% extends "base.html" %}
 {% block title %}Evaluasi Model · StressCheck{% endblock %}
 {% block content %}
-<section class="page-heading"><div><h1>Evaluasi model</h1><p class="muted">Matriks kebingungan dan laporan klasifikasi per faktor, berdasarkan evaluasi holdout terakhir.</p></div><a class="button button-secondary" href="{{ url_for('training') }}">Training ulang</a></section>
-{% if rows %}
+<section class="page-heading">
+  <div>
+    <h1>Evaluasi model</h1>
+    <p class="muted">Evaluasi training terakhir dan pemantauan hasil kuesioner langsung yang diperbarui dari data database.</p>
+  </div>
+</section>
+
+<section class="panel section-panel retrain-panel">
+  <div class="section-heading">
+    <div>
+      <h2>Training ulang seluruh data</h2>
+      <p class="muted small">Model dilatih kembali menggunakan semua submission berlabel dari sumber dataset jawaban item dan rekap skor faktor di database, bukan hanya batch terakhir.</p>
+    </div>
+  </div>
+  <form method="post" action="{{ url_for('retrain_all_training_data') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="button button-primary" type="submit">Training ulang dari seluruh data</button>
+  </form>
+</section>
+
+<div class="notice notice-info">
+  <strong>Penting:</strong> Evaluasi langsung membandingkan prediksi model dengan kategori aturan skor pada faktor yang sama. Ini adalah ukuran kesesuaian model terhadap aturan skor, bukan label independen dari ahli atau diagnosis.
+</div>
+
+{% if has_training or has_live %}
   {% for row in rows %}
     <section class="report-section">
-      <div class="section-heading"><div><h2>{% for factor in factors %}{% if factor.key == row.factor_key %}{{ factor.name }}{% endif %}{% endfor %}</h2></div><span class="score-pill">{{ row.sample_count }} sampel</span></div>
-      <p class="muted small">Training: {{ row.trained_at }}</p>
-      {% if row.accuracy is not none %}<div class="metric-highlight"><strong>{{ "%.2f"|format(row.accuracy * 100) }}%</strong><span>Akurasi holdout</span></div>{% else %}<div class="notice notice-warning">Evaluasi holdout belum tersedia karena jumlah atau distribusi sampel belum mencukupi.</div>{% endif %}
-      {% if row.confusion_json %}
-        <h3>Matriks kebingungan</h3>
-        <p class="muted small">Baris = kelas aktual · Kolom = kelas prediksi</p>
-        <div class="table-wrap"><table class="matrix-table"><thead><tr><th>Aktual \ Prediksi</th>{% for label in classes %}<th>{{ label }}</th>{% endfor %}</tr></thead><tbody>
-        {% for matrix_row in row.confusion_json %}<tr><th>{{ classes[loop.index0] }}</th>{% for cell in matrix_row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}
-        </tbody></table></div>
+      <div class="section-heading">
+        <div>
+          <h2>{% for factor in factors %}{% if factor.key == row.factor_key %}{{ factor.name }}{% endif %}{% endfor %}</h2>
+        </div>
+        {% if row.trained_at %}<span class="score-pill">{{ row.sample_count }} data training</span>{% endif %}
+      </div>
+
+      {% if row.trained_at %}
+        <p class="muted small">Training terakhir: {{ row.trained_at }}</p>
+        {% if row.accuracy is not none %}
+          <div class="metric-highlight"><strong>{{ "%.2f"|format(row.accuracy * 100) }}%</strong><span>Akurasi holdout pada data training</span></div>
+        {% else %}
+          <div class="notice notice-warning">Evaluasi holdout belum tersedia karena distribusi kelas atau jumlah sampel belum mencukupi.</div>
+        {% endif %}
+        {% if row.confusion_json %}
+          <h3>Matriks kebingungan holdout</h3>
+          <p class="muted small">Baris = kelas aktual · Kolom = kelas prediksi</p>
+          <div class="table-wrap"><table class="matrix-table">
+            <thead><tr><th>Aktual / Prediksi</th>{% for label in classes %}<th>{{ label }}</th>{% endfor %}</tr></thead>
+            <tbody>{% for matrix_row in row.confusion_json %}<tr><th>{{ classes[loop.index0] }}</th>{% for cell in matrix_row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+          </table></div>
+        {% endif %}
+      {% else %}
+        <p class="muted small">Belum ada catatan training untuk faktor ini.</p>
       {% endif %}
-      {% if row.report_json and row.report_json.get('note') %}<p class="muted small">{{ row.report_json.note }}</p>{% elif row.report_json %}<h3>Laporan klasifikasi</h3><div class="table-wrap"><table><thead><tr><th>Kelas / metrik</th><th>Precision</th><th>Recall</th><th>F1-score</th><th>Support</th></tr></thead><tbody>{% for label in classes %}{% set item = row.report_json.get(label, {}) %}<tr><td>{{ label }}</td><td>{{ "%.3f"|format(item.get('precision', 0)) }}</td><td>{{ "%.3f"|format(item.get('recall', 0)) }}</td><td>{{ "%.3f"|format(item.get('f1-score', 0)) }}</td><td>{{ item.get('support', 0) }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+
+      {% if row.live_count %}
+        <h3>Evaluasi kuesioner langsung</h3>
+        <p class="muted small">Diperbarui otomatis dari {{ row.live_count }} submission form yang memiliki prediksi Naive Bayes.</p>
+        <div class="metric-highlight"><strong>{{ "%.2f"|format(row.live_accuracy * 100) }}%</strong><span>Kesesuaian terhadap kategori aturan skor</span></div>
+        <div class="table-wrap"><table class="matrix-table">
+          <thead><tr><th>Aturan skor / Prediksi</th>{% for label in classes %}<th>{{ label }}</th>{% endfor %}</tr></thead>
+          <tbody>{% for matrix_row in row.live_confusion %}<tr><th>{{ classes[loop.index0] }}</th>{% for cell in matrix_row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        </table></div>
+      {% else %}
+        <p class="muted small">Belum ada kuesioner langsung dengan hasil prediksi model untuk faktor ini.</p>
+      {% endif %}
     </section>
   {% endfor %}
 {% else %}
-  <div class="panel empty-state">Belum ada riwayat training. <a class="text-link" href="{{ url_for('training') }}">Unggah dataset</a> untuk melatih model.</div>
+  <div class="panel empty-state">Belum ada model training atau hasil kuesioner langsung. <a class="text-link" href="{{ url_for('training') }}">Buka halaman training</a> untuk mengimpor dataset.</div>
 {% endif %}
 {% endblock %}
