@@ -159,6 +159,7 @@ def init_db():
             source_type VARCHAR(20) NOT NULL DEFAULT 'form',
             source_batch_id BIGINT NULL,
             INDEX idx_submissions_source (source_type, source_batch_id),
+            INDEX idx_submissions_employee_date (employee_id, submitted_at),
             CONSTRAINT fk_submissions_employee
                 FOREIGN KEY (employee_id) REFERENCES employees(id),
             CONSTRAINT fk_submissions_dataset_batch
@@ -191,7 +192,8 @@ def init_db():
             model_version VARCHAR(100) NULL,
             CONSTRAINT uq_submission_factor UNIQUE (submission_id, factor_key),
             CONSTRAINT fk_factor_submission
-                FOREIGN KEY (submission_id) REFERENCES submissions(id) ON DELETE CASCADE
+                FOREIGN KEY (submission_id) REFERENCES submissions(id) ON DELETE CASCADE,
+            INDEX idx_factor_training_label (factor_key, training_label)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """,
         """
@@ -203,7 +205,8 @@ def init_db():
             accuracy DECIMAL(7,4) NULL,
             confusion_json JSON NULL,
             report_json JSON NULL,
-            model_file VARCHAR(255) NULL
+            model_file VARCHAR(255) NULL,
+            INDEX idx_model_metrics_factor_date (factor_key, trained_at, id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """,
         """
@@ -270,11 +273,22 @@ def init_db():
                 # Imported training rows have a target label but no model prediction.
                 cur.execute("ALTER TABLE factor_results MODIFY predicted_class VARCHAR(30) NULL")
 
-                cur.execute("SHOW INDEX FROM submissions WHERE Key_name='idx_submissions_source'")
-                if not cur.fetchone():
+                for table_name, index_name, alter_sql in [
+                    ("submissions", "idx_submissions_source",
+                     "ALTER TABLE submissions ADD INDEX idx_submissions_source (source_type, source_batch_id)"),
+                    ("submissions", "idx_submissions_employee_date",
+                     "ALTER TABLE submissions ADD INDEX idx_submissions_employee_date (employee_id, submitted_at)"),
+                    ("factor_results", "idx_factor_training_label",
+                     "ALTER TABLE factor_results ADD INDEX idx_factor_training_label (factor_key, training_label)"),
+                    ("model_metrics", "idx_model_metrics_factor_date",
+                     "ALTER TABLE model_metrics ADD INDEX idx_model_metrics_factor_date (factor_key, trained_at, id)"),
+                ]:
                     cur.execute(
-                        "ALTER TABLE submissions ADD INDEX idx_submissions_source (source_type, source_batch_id)"
+                        "SHOW INDEX FROM " + table_name + " WHERE Key_name=%s",
+                        (index_name,),
                     )
+                    if not cur.fetchone():
+                        cur.execute(alter_sql)
 
                 # Reserve each legacy ID once. This keeps historical rows intact while
                 # preventing future forms/imports from reusing an existing employee code.
@@ -1547,7 +1561,7 @@ def get_submission_factor_rows(source_filter="all", department=None, batch_id=No
     query = """
         SELECT s.id AS submission_id, s.submitted_at, s.total_score,
                s.source_type, s.source_batch_id,
-               e.employee_name, e.employee_code, e.department,
+               e.employee_code, e.department,
                fr.factor_key, fr.factor_name, fr.factor_score,
                fr.rule_class, fr.training_label, fr.predicted_class, fr.model_version,
                COALESCE(fr.training_label, fr.predicted_class, fr.rule_class) AS category_label,
