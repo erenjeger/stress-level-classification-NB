@@ -6,7 +6,12 @@ Aplikasi Flask untuk pengolahan data stres kerja karyawan dengan enam faktor, Ca
 
 ## Fitur
 
-- Form publik tanpa login untuk 30 pernyataan skala 1–7.
+- Form publik tanpa login untuk 30 pernyataan skala 1–7; identitas menggunakan ID Number, bukan nama karyawan.
+- ID Number wajib dan dicek unik pada form serta upload dataset menggunakan tabel registry database.
+- Pencarian data submission berdasarkan ID Number atau nomor submission, ditambah filter sumber, batch, dan departemen.
+- Dua template upload yang dapat diunduh: rekap skor agregat dan dataset jawaban 30 item.
+- Tombol training ulang membaca seluruh submission training berlabel dari database, bukan hanya batch upload terakhir.
+- Evaluasi langsung diperbarui dari submission form yang memiliki prediksi model.
 - Import workbook rekap skor agregat enam faktor dari perusahaan, tanpa membutuhkan jawaban per butir.
 - Deteksi otomatis baris header workbook pada beberapa baris pertama sheet Excel.
 - Pembuatan kategori target dari skor faktor dengan ambang yang dikonfigurasi pada aplikasi.
@@ -95,9 +100,9 @@ Jika variabel admin diubah setelah akun sudah dibuat, password lama tidak otomat
 Menu **Training Model** kini memprioritaskan workbook Excel rekap dari perusahaan, misalnya `Psikologi 1(1).xlsx`. Parser mencari header pada 15 baris pertama di setiap sheet. Workbook sumber yang sudah diperiksa memiliki header pada baris ke-4 di sheet `Yang dikirim`.
 
 Kolom yang dikenali:
-- `ID NUMBER`: kode karyawan.
-- `BAGIAN`: departemen/bagian.
-- `Cek`: nama karyawan bila diisi nama.
+- `ID NUMBER`: identitas wajib dan harus unik.
+- `BAGIAN`: departemen/bagian (opsional).
+- Kolom nama/identitas personal tidak diperlukan; aplikasi menampilkan ID Number saja.
 - `Ketaksan Peran`
 - `Konflik Peran`
 - `Beban Berlebih Kuantitatif`
@@ -114,7 +119,7 @@ Proses import:
 5. Menyimpan satu submission dan enam hasil faktor per baris workbook. Tidak ada baris yang dimasukkan ke tabel `answers`, karena jawaban item mentah memang tidak tersedia.
 6. Menyimpan hasil evaluasi holdout stratified dan file model.
 
-Setiap file dengan SHA-256 yang sama hanya dapat diimpor sekali. Duplikasi kode karyawan tidak otomatis dihapus; baris sumber dipertahankan dan diberi peringatan.
+Setiap file dengan SHA-256 yang sama hanya dapat diimpor sekali untuk mencegah batch yang sama masuk dua kali. Nama kolom boleh sama pada file yang berbeda; yang perlu berbeda adalah isi data dan ID Number-nya. ID Number wajib, tidak boleh kosong, tidak boleh duplikat dalam satu file, dan tidak boleh sudah terdaftar di database. Jika file sumber lama memiliki ID duplikat, perbaiki baris duplikat sebelum mengimpor ulang. Data historis yang sudah tersimpan tidak dihapus oleh validasi ini.
 
 ### Catatan metodologis penting
 
@@ -127,23 +132,33 @@ Ambang ini harus diverifikasi terhadap instrumen dan pedoman resmi penelitian se
 
 Saat kuesioner publik diisi, aplikasi menghitung enam skor dari 30 jawaban, mengubah lima faktor lain menjadi kategori fitur, lalu meminta model memprediksi kategori faktor target. Kategori aturan skor tetap ditampilkan sebagai pembanding. Jika model agregat belum tersedia, aplikasi menggunakan fallback aturan skor.
 
-## Kompatibilitas dataset jawaban item lama
+## Format dataset jawaban item
 
-Aplikasi masih menerima CSV/Excel lama yang berisi:
-- `answer_1` sampai `answer_30`, masing-masing bilangan bulat 1–7.
-- Enam label target: `label_ketaksaan_peran`, `label_konflik_peran`, `label_beban_kuantitatif`, `label_beban_kualitatif`, `label_pengembangan_karir`, dan `label_tanggung_jawab`.
-- Kolom identitas opsional: `employee_code`, `employee_name`, dan `department`.
+Dataset jawaban item tersedia melalui tombol **Unduh template jawaban 30 item** (XLSX) atau **Unduh CSV jawaban item** pada halaman Training Model. Format wajib:
 
-Dataset jawaban item disimpan dengan `source_type='dataset'`; workbook rekap skor faktor disimpan sebagai `source_type='aggregate'`; kuesioner publik memakai `source_type='form'`.
+- `employee_code`: ID Number wajib dan unik.
+- `department`: opsional.
+- `answer_1` sampai `answer_30`: bilangan bulat 1–7.
+- Enam label target: `label_ketaksaan_peran`, `label_konflik_peran`, `label_beban_kuantitatif`, `label_beban_kualitatif`, `label_pengembangan_karir`, dan `label_tanggung_jawab`. Nilai label harus persis salah satu dari `Stres Ringan`, `Stres Sedang`, `Stres Berat`.
+
+Format Excel dan CSV untuk dataset jawaban item didukung. Kolom `employee_name` tidak lagi diperlukan dan tidak ditampilkan; file lama yang masih memilikinya akan mengabaikan kolom nama. Dataset jawaban item disimpan dengan `source_type='dataset'`; workbook rekap skor faktor disimpan sebagai `source_type='aggregate'`; kuesioner publik memakai `source_type='form'`.
+
+File yang sama persis (SHA-256 identik) ditolak untuk mencegah duplikasi batch. File baru dengan header yang sama tetap bisa diunggah selama datanya baru dan seluruh ID Number berbeda dari ID di database.
 
 ## Analisis Submission
 
 Menu **Analisis Submission** membaca data dari `submissions` dan `factor_results`, dengan:
-- Filter sumber (semua, rekap skor faktor, dataset jawaban item, atau form), batch, dan departemen.
+- Pencarian berdasarkan ID Number atau nomor submission, serta filter sumber, batch, dan departemen.
 - Jumlah submission, identitas responden, rerata skor faktor, dan jumlah departemen.
 - Rerata, minimum, maksimum, dan distribusi kategori enam faktor.
 - Perbandingan departemen, tabel detail dengan pagination, dan ekspor Excel.
 - Keterangan apakah kategori berasal dari skor agregat, label dataset, prediksi Naive Bayes, atau fallback aturan skor.
+
+### Training ulang dan evaluasi kuesioner langsung
+
+Tombol **Training ulang dari seluruh data** pada halaman Evaluasi membaca seluruh submission dari sumber `dataset` dan `aggregate` yang mempunyai enam `training_label` lengkap. Data dari kuesioner langsung tidak otomatis menjadi data training karena tidak memiliki label ground-truth independen. Training ulang membentuk fitur dari kategori lima faktor lain agar data mentah dan rekap agregat dapat dipakai bersama dalam representasi fitur yang sama.
+
+Evaluasi kuesioner langsung dihitung ulang setiap kali halaman Evaluasi dibuka. Yang dibandingkan adalah `predicted_class` model dengan `rule_class` dari skor pada submission form baru. Angka ini disebut **kesesuaian terhadap aturan skor**, bukan akurasi independen terhadap label ahli.
 
 Tabel `aggregate_import_batches` dan `aggregate_factor_scores` dari versi impor lama tetap dipertahankan untuk menjaga data historis. Dashboard saat ini berpusat pada tabel submission.
 
@@ -168,15 +183,21 @@ requirements.txt
 .env.example
 ```
 
-## Database tables
+## Struktur database
 
-- `employees`
-- `dataset_import_batches`
-- `submissions`
-- `answers` (hanya jika jawaban per butir tersedia)
-- `factor_results`
-- `model_metrics`
-- `admin_users`
+File SQL lengkap dan idempotent tersedia pada `database/schema.sql`. Jalankan file tersebut pada koneksi MySQL/MariaDB melalui DBeaver untuk membuat database dan tabel pada instalasi baru. Untuk database lama, aplikasi menjalankan migrasi kolom dan membuat tabel registry pada startup tanpa menghapus submission historis.
+
+Tabel utama:
+
+- `employees`: identitas karyawan dan departemen. `employee_name` dipertahankan sebagai kolom kompatibilitas lama; data baru menyimpan ID Number sebagai placeholder dan tampilan tidak lagi menampilkan nama.
+- `employee_code_registry`: daftar ID Number unik; primary key mencegah ID digunakan ulang pada form dan upload baru.
+- `dataset_import_batches`: metadata file, hash SHA-256, jenis dan waktu import.
+- `submissions`: satu catatan pengisian atau baris dataset; terhubung dengan karyawan dan batch.
+- `answers`: jawaban mentah 30 item (hanya untuk kuesioner form dan dataset item).
+- `factor_results`: skor, kategori aturan, label training, prediksi, dan probabilitas per faktor.
+- `model_metrics`: riwayat evaluasi holdout setiap kali model dilatih.
+- `admin_users`: akun admin dan password hash.
+- `aggregate_import_batches`, `aggregate_factor_scores`: tabel legacy yang tetap dipertahankan.
 
 ## Security notes
 
