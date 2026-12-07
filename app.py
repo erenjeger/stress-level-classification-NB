@@ -1820,8 +1820,7 @@ def export_aggregate_excel():
 def confusion():
     with db_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                """
+            cur.execute("""
                 SELECT mm.factor_key, mm.trained_at, mm.sample_count, mm.accuracy,
                        mm.confusion_json, mm.report_json
                 FROM model_metrics mm
@@ -1832,11 +1831,41 @@ def confusion():
                            OR (newer.trained_at = mm.trained_at AND newer.id > mm.id))
                 )
                 ORDER BY mm.factor_key
-                """
-            )
-            rows = cur.fetchall()
+            """)
+            metric_rows = cur.fetchall()
 
-    for row in rows:
+            # Recalculate live model-vs-rule agreement every time this page opens.
+            # Each newly saved questionnaire therefore appears without retraining.
+            cur.execute("""
+                SELECT fr.factor_key, fr.rule_class AS reference_class,
+                       fr.predicted_class
+                FROM submissions s
+                JOIN factor_results fr ON fr.submission_id=s.id
+                WHERE s.source_type='form'
+                  AND fr.predicted_class IS NOT NULL
+                  AND fr.model_version LIKE '%%Naive Bayes%%'
+            """)
+            live_rows = cur.fetchall()
+
+    latest_by_factor = {row["factor_key"]: row for row in metric_rows}
+    live_by_factor = {}
+    for row in live_rows:
+        if row["reference_class"] not in CLASSES or row["predicted_class"] not in CLASSES:
+            continue
+        group = live_by_factor.setdefault(row["factor_key"], {"actual": [], "predicted": []})
+        group["actual"].append(row["reference_class"])
+        group["predicted"].append(row["predicted_class"])
+
+    rows = []
+    for factor in FACTORS:
+        row = latest_by_factor.get(factor["key"], {
+            "factor_key": factor["key"],
+            "trained_at": None,
+            "sample_count": 0,
+            "accuracy": None,
+            "confusion_json": None,
+            "report_json": None,
+        })
         for column in ("confusion_json", "report_json"):
             value = row.get(column)
             if isinstance(value, str):
@@ -1844,7 +1873,36 @@ def confusion():
                     row[column] = json.loads(value)
                 except json.JSONDecodeError:
                     row[column] = None
-    return render_template("confusion.html", rows=rows, factors=FACTORS, classes=CLASSES)
+
+        live = live_by_factor.get(factor["key"], {"actual": [], "predicted": []})
+        row["live_count"] = len(live["actual"])
+        row["live_accuracy"] = None
+        row["live_confusion"] = None
+        row["live_report"] = None
+        if row["live_count"]:
+            row["live_accuracy"] = float(
+                accuracy_score(live["actual"], live["predicted"])
+            )
+            row["live_confusion"] = confusion_matrix(
+                live["actual"], live["predicted"], labels=CLASSES
+            ).tolist()
+            row["live_report"] = classification_report(
+                live["actual"], live["predicted"],
+                labels=CLASSES, target_names=CLASSES,
+                output_dict=True, zero_division=0,
+            )
+        rows.append(row)
+
+    has_training = any(row["trained_at"] for row in rows)
+    has_live = any(row["live_count"] for row in rows)
+    return render_template(
+        "confusion.html",
+        rows=rows,
+        factors=FACTORS,
+        classes=CLASSES,
+        has_training=has_training,
+        has_live=has_live,
+    )
 
 
 @app.route("/health")
