@@ -1091,7 +1091,7 @@ def training():
 
     uploaded = request.files.get("dataset")
     if not uploaded or not uploaded.filename:
-        flash("Pilih file Excel rekap skor faktor terlebih dahulu.", "danger")
+        flash("Pilih file dataset training terlebih dahulu. Template rekap faktor dan jawaban item tersedia di halaman ini.", "danger")
         return redirect(url_for("training"))
 
     original_name = secure_filename(uploaded.filename)
