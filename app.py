@@ -611,10 +611,10 @@ def home():
 
 @app.route("/submit", methods=["POST"])
 def submit():
-    name = request.form.get("employee_name", "").strip()
+    employee_code = normalize_employee_code(request.form.get("employee_code", ""))
     department = request.form.get("department", "").strip()
-    if not name:
-        flash("Nama karyawan wajib diisi.", "danger")
+    if not employee_code:
+        flash("ID Number wajib diisi.", "danger")
         return redirect(url_for("home"))
 
     try:
@@ -654,8 +654,12 @@ def submit():
         )
         with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO employees(employee_name, department) VALUES(%s, %s)",
-                (name, department or None),
+                "INSERT INTO employee_code_registry(employee_code) VALUES(%s)",
+                (employee_code,),
+            )
+            cur.execute(
+                "INSERT INTO employees(employee_name, employee_code, department) VALUES(%s, %s, %s)",
+                (employee_code, employee_code, department or None),
             )
             employee_id = cur.lastrowid
             cur.execute(
@@ -683,6 +687,11 @@ def submit():
                     ),
                 )
         conn.commit()
+    except pymysql.err.IntegrityError:
+        if conn:
+            conn.rollback()
+        flash("ID Number tersebut sudah pernah terdaftar. Periksa kembali ID Number Anda.", "danger")
+        return redirect(url_for("home"))
     except Exception:
         if conn:
             conn.rollback()
@@ -706,7 +715,7 @@ def submit():
     ]
     return render_template(
         "result.html",
-        name=name,
+        employee_code=employee_code,
         department=department,
         results=results,
         submission_id=submission_id,
