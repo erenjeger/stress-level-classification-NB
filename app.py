@@ -893,11 +893,16 @@ def training():
             if dataframe.empty:
                 raise ValueError("Dataset tidak memiliki baris data.")
 
-            optional_columns = [
-                column for column in ("employee_code", "employee_name", "department")
-                if column in dataframe.columns
-            ]
+            if "employee_code" not in dataframe.columns:
+                raise ValueError(
+                    "Kolom employee_code (ID Number) wajib tersedia. Unduh Template Dataset Jawaban Item di halaman ini."
+                )
+            optional_columns = ["employee_code"]
+            if "department" in dataframe.columns:
+                optional_columns.append("department")
             dataframe = dataframe[optional_columns + required].copy()
+            dataframe = validate_employee_codes(dataframe)
+            dataframe["employee_name"] = dataframe["employee_code"]
             if dataframe[required].isna().any().any():
                 missing_columns = dataframe[required].columns[
                     dataframe[required].isna().any()
@@ -916,8 +921,8 @@ def training():
                 if not dataframe[column].between(1, 7).all():
                     raise ValueError(f"Nilai {column} harus berada pada rentang 1 sampai 7.")
 
-            for column in optional_columns:
-                dataframe[column] = dataframe[column].apply(clean_optional_text)
+            if "department" in dataframe.columns:
+                dataframe["department"] = dataframe["department"].apply(clean_optional_text)
 
             labels_by_factor = {}
             for factor in FACTORS:
@@ -1024,8 +1029,24 @@ def training():
                     )
                     if cur.fetchone():
                         raise ValueError(
-                            "File dengan isi yang sama sudah pernah diimpor. "
-                            "Periksa riwayat training agar submission tidak terduplikasi."
+                            "File ini persis sama dengan batch yang pernah diimpor. "
+                            "Unggah hanya data baru agar submission tidak terduplikasi. "
+                            "Nama kolom boleh sama; yang harus berbeda adalah isi datanya dan setiap ID Number harus unik."
+                        )
+
+                    employee_codes = dataframe["employee_code"].tolist()
+                    placeholders = ", ".join(["%s"] * len(employee_codes))
+                    cur.execute(
+                        f"SELECT employee_code FROM employee_code_registry WHERE employee_code IN ({placeholders})",
+                        employee_codes,
+                    )
+                    existing_codes = [row["employee_code"] for row in cur.fetchall()]
+                    if existing_codes:
+                        shown = ", ".join(existing_codes[:10])
+                        suffix = " dan lainnya" if len(existing_codes) > 10 else ""
+                        raise ValueError(
+                            f"ID Number sudah pernah tersimpan di database: {shown}{suffix}. "
+                            "Gunakan hanya ID Number baru."
                         )
 
                     cur.execute("""
@@ -1039,16 +1060,19 @@ def training():
                     batch_id = cur.lastrowid
 
                     for row_index, row in dataframe.reset_index(drop=True).iterrows():
-                        employee_name = row.get("employee_name") or f"Responden {row_index + 1:03d}"
-                        employee_code = row.get("employee_code")
+                        employee_code = normalize_employee_code(row.get("employee_code"))
                         department = row.get("department")
 
+                        cur.execute(
+                            "INSERT INTO employee_code_registry(employee_code) VALUES(%s)",
+                            (employee_code,),
+                        )
                         cur.execute(
                             """
                             INSERT INTO employees(employee_name, employee_code, department)
                             VALUES(%s, %s, %s)
                             """,
-                            (employee_name, employee_code, department),
+                            (employee_code, employee_code, department),
                         )
                         employee_id = cur.lastrowid
                         if import_mode == "aggregate":
@@ -1173,6 +1197,14 @@ def training():
             method_note=method_note,
         )
 
+    except pymysql.err.IntegrityError:
+        logger.exception("Pelanggaran keunikan ID Number saat import.")
+        flash(
+            "Import dibatalkan karena ada ID Number yang sudah terdaftar. "
+            "Periksa duplikasi di dalam file dan terhadap database.",
+            "danger",
+        )
+        return redirect(url_for("training"))
     except Exception as error:
         logger.exception("Import dataset/training gagal.")
         flash(f"Import dan training gagal: {error}", "danger")
