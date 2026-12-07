@@ -771,7 +771,7 @@ def admin_dashboard():
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT s.id, e.employee_name, e.department, s.submitted_at, s.total_score
+                SELECT s.id, e.employee_code, e.department, s.submitted_at, s.total_score
                 FROM submissions s
                 JOIN employees e ON e.id=s.employee_id
                 ORDER BY s.id DESC LIMIT 25
@@ -1048,7 +1048,7 @@ def retrain_all_training_data():
 @app.route("/admin/training/template.csv")
 @admin_required
 def training_template():
-    headers = ["employee_code", "employee_name", "department"]
+    headers = ["employee_code", "department"]
     headers += [f"answer_{number}" for number in range(1, 31)]
     headers += [factor["label"] for factor in FACTORS]
     output = io.StringIO()
@@ -1457,7 +1457,7 @@ def history(submission_id):
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT e.employee_name, e.employee_code, e.department, s.id,
+                SELECT e.employee_code, e.department, s.id,
                        s.submitted_at, s.total_score, s.source_type, s.source_batch_id
                 FROM submissions s
                 JOIN employees e ON e.id=s.employee_id
@@ -1495,7 +1495,7 @@ def export_excel():
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT s.id AS submission_id, e.employee_name, e.employee_code, e.department,
+                SELECT s.id AS submission_id, e.employee_code, e.department,
                        s.submitted_at, s.total_score, s.source_type, s.source_batch_id
                 FROM submissions s
                 JOIN employees e ON e.id=s.employee_id
@@ -1543,7 +1543,7 @@ AGGREGATE_FACTOR_FIELDS = [
 ]
 
 
-def get_submission_factor_rows(source_filter="all", department=None, batch_id=None):
+def get_submission_factor_rows(source_filter="all", department=None, batch_id=None, search=None):
     query = """
         SELECT s.id AS submission_id, s.submitted_at, s.total_score,
                s.source_type, s.source_batch_id,
@@ -1574,6 +1574,9 @@ def get_submission_factor_rows(source_filter="all", department=None, batch_id=No
     if batch_id:
         query += " AND s.source_batch_id=%s"
         params.append(batch_id)
+    if search:
+        query += " AND (e.employee_code LIKE %s OR CAST(s.id AS CHAR) LIKE %s)"
+        params.extend([f"%{search}%", f"%{search}%"])
     query += " ORDER BY s.id DESC, fr.factor_key"
 
     with db_connection() as conn:
@@ -1619,7 +1622,6 @@ def build_submission_aggregate_report(factor_rows):
         if submission_id not in grouped_submissions:
             grouped_submissions[submission_id] = {
                 "submission_id": submission_id,
-                "employee_name": row["employee_name"],
                 "employee_code": row.get("employee_code"),
                 "department": row.get("department"),
                 "submitted_at": row["submitted_at"],
@@ -1659,8 +1661,9 @@ def build_submission_aggregate_report(factor_rows):
 
     total_scores = [int(item["total_score"]) for item in submissions]
     unique_employees = len({
-        str(item.get("employee_code") or item["employee_name"])
+        str(item.get("employee_code")).strip()
         for item in submissions
+        if item.get("employee_code")
     })
     return {
         "factors": factor_summaries,
@@ -1679,6 +1682,7 @@ def import_aggregate():
     if source_filter not in ("all", "dataset", "aggregate", "form"):
         source_filter = "all"
     department_filter = request.args.get("department", "").strip()
+    search_query = request.args.get("search", "").strip()
     batch_id = request.args.get("batch_id", type=int)
 
     with db_connection() as conn:
@@ -1703,6 +1707,7 @@ def import_aggregate():
         source_filter=source_filter,
         department=department_filter or None,
         batch_id=batch_id,
+        search=search_query or None,
     )
     report, submission_rows = build_submission_aggregate_report(factor_rows)
 
@@ -1723,6 +1728,7 @@ def import_aggregate():
         batch_id=batch_id,
         departments=departments,
         department_filter=department_filter,
+        search_query=search_query,
         report=report,
         rows=page_rows,
         page=page_number,
@@ -1739,10 +1745,12 @@ def export_aggregate_excel():
         source_filter = "all"
     department = request.args.get("department", "").strip()
     batch_id = request.args.get("batch_id", type=int)
+    search_query = request.args.get("search", "").strip()
     factor_rows = get_submission_factor_rows(
         source_filter=source_filter,
         department=department or None,
         batch_id=batch_id,
+        search=search_query or None,
     )
     report, submissions = build_submission_aggregate_report(factor_rows)
 
@@ -1750,8 +1758,7 @@ def export_aggregate_excel():
     for item in submissions:
         record = {
             "Submission ID": item["submission_id"],
-            "Nama/identitas responden": item["employee_name"],
-            "Kode karyawan": item.get("employee_code"),
+            "ID Number": item.get("employee_code"),
             "Departemen": item.get("department"),
             "Sumber data": item["source_type"],
             "Batch import": item.get("source_batch_id"),
