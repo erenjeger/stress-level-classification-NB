@@ -816,6 +816,235 @@ def admin_dashboard():
     )
 
 
+def make_training_template(template_type: str):
+    output = io.BytesIO()
+    if template_type == "aggregate":
+        headers = [
+            "ID NUMBER", "BAGIAN",
+            "Ketaksan Peran", "Konflik Peran",
+            "Beban Berlebih Kuantitatif", "Beban Berlebih Kualitatif",
+            "Pengembangan Karir", "Tanggung Jawab Kepada Orang Lain", "Total",
+        ]
+        instructions = [
+            ["Petunjuk Template Rekap Skor Faktor"],
+            ["Isi satu baris untuk setiap ID Number. ID Number wajib dan tidak boleh duplikat."],
+            ["Isi keenam kolom skor dengan bilangan bulat. Rentang aplikasi saat ini 0–35; nilai di bawah 5 akan diberi peringatan."],
+            ["Kolom Total opsional, tetapi jika diisi harus sama dengan penjumlahan keenam skor faktor."],
+            ["Jangan mengubah nama header pada sheet Data."],
+            ["Sheet data utama harus bernama Data."],
+        ]
+        filename = "template_rekap_skor_faktor.xlsx"
+        sheet_name = "Data"
+    else:
+        headers = (
+            ["employee_code", "department"]
+            + [f"answer_{number}" for number in range(1, 31)]
+            + [factor["label"] for factor in FACTORS]
+        )
+        instructions = [
+            ["Petunjuk Template Dataset Jawaban Item"],
+            ["employee_code adalah ID Number wajib dan harus unik untuk setiap baris."],
+            ["department bersifat opsional."],
+            ["answer_1 sampai answer_30 wajib diisi bilangan bulat 1 sampai 7."],
+            ["Enam label wajib diisi dengan salah satu nilai persis: Stres Ringan, Stres Sedang, Stres Berat."],
+            ["Nama kolom pada sheet Dataset harus dipertahankan persis seperti template."],
+            ["Jangan mengisi employee_name/nama karyawan. Gunakan employee_code sebagai identitas."],
+        ]
+        filename = "template_dataset_jawaban_item.xlsx"
+        sheet_name = "Dataset"
+
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        pd.DataFrame(columns=headers).to_excel(writer, index=False, sheet_name=sheet_name)
+        pd.DataFrame(instructions).to_excel(writer, index=False, header=False, sheet_name="Petunjuk")
+        worksheet = writer.book[sheet_name]
+        worksheet.freeze_panes = "A2"
+        worksheet.auto_filter.ref = worksheet.dimensions
+        for column_cells in worksheet.columns:
+            max_length = max(len(str(cell.value or "")) for cell in column_cells[:100])
+            worksheet.column_dimensions[column_cells[0].column_letter].width = min(max(max_length + 2, 14), 34)
+        help_sheet = writer.book["Petunjuk"]
+        help_sheet.column_dimensions["A"].width = 110
+        help_sheet.freeze_panes = "A2"
+
+    output.seek(0)
+    return send_file(
+        output,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name=filename,
+    )
+
+
+@app.route("/admin/training/template-items.xlsx")
+@admin_required
+def training_template_items():
+    return make_training_template("raw_items")
+
+
+@app.route("/admin/training/template-aggregate.xlsx")
+@admin_required
+def training_template_aggregate():
+    return make_training_template("aggregate")
+
+
+def retrain_models_from_database():
+    """Train all six models from every labeled dataset/aggregate submission in the database."""
+    with db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT s.id AS submission_id, s.source_type,
+                       fr.factor_key, fr.factor_score, fr.training_label
+                FROM submissions s
+                JOIN factor_results fr ON fr.submission_id=s.id
+                WHERE s.source_type IN ('dataset', 'aggregate')
+                  AND fr.training_label IS NOT NULL
+                ORDER BY s.id, fr.factor_key
+            """)
+            records = cur.fetchall()
+
+    grouped = {}
+    for record in records:
+        grouped.setdefault(record["submission_id"], {})[record["factor_key"]] = {
+            "score": int(record["factor_score"]),
+            "label": record["training_label"],
+        }
+
+    usable = {
+        submission_id: factor_map
+        for submission_id, factor_map in grouped.items()
+        if all(factor["key"] in factor_map for factor in FACTORS)
+    }
+    if len(usable) < 2:
+        raise ValueError("Database belum memiliki minimal dua submission training dengan enam faktor lengkap.")
+
+    staged_models = []
+    summaries = []
+    try:
+        for factor in FACTORS:
+            factor_key = factor["key"]
+            feature_factor_keys = [
+                other["key"] for other in FACTORS if other["key"] != factor_key
+            ]
+            samples = [
+                factor_map for factor_map in usable.values()
+                if factor_map[factor_key]["label"] in CLASSES
+            ]
+            labels = pd.Series([sample[factor_key]["label"] for sample in samples], dtype="object")
+            features = np.asarray([
+                [
+                    category_code(rule_class(int(sample[key]["score"])))
+                    for key in feature_factor_keys
+                ]
+                for sample in samples
+            ], dtype=int)
+
+            class_counts = labels.value_counts()
+            if labels.nunique() < 2:
+                raise ValueError(
+                    f"{factor['name']}: seluruh label training hanya memiliki satu kelas. "
+                    "Model tidak dapat dilatih ulang sampai ada minimal dua kelas."
+                )
+
+            accuracy = None
+            matrix = None
+            report = {"note": "Jumlah sampel per kelas belum mencukupi untuk evaluasi holdout yang layak."}
+            number_of_classes = labels.nunique()
+            test_size = math.ceil(len(labels) * 0.25)
+            train_size = len(labels) - test_size
+            can_evaluate = (
+                len(class_counts) >= 2
+                and class_counts.min() >= 2
+                and test_size >= number_of_classes
+                and train_size >= number_of_classes
+            )
+            if can_evaluate:
+                x_train, x_test, y_train, y_test = train_test_split(
+                    features, labels, test_size=0.25, random_state=42, stratify=labels
+                )
+                evaluation_model = CategoricalNB(min_categories=len(CLASSES), alpha=1.0)
+                evaluation_model.fit(x_train, y_train)
+                predicted_test = evaluation_model.predict(x_test)
+                accuracy = float(accuracy_score(y_test, predicted_test))
+                matrix = confusion_matrix(y_test, predicted_test, labels=CLASSES).tolist()
+                report = classification_report(
+                    y_test, predicted_test, labels=CLASSES, target_names=CLASSES,
+                    output_dict=True, zero_division=0,
+                )
+
+            final_model = CategoricalNB(min_categories=len(CLASSES), alpha=1.0)
+            final_model.fit(features, labels)
+            model_bundle = {
+                "estimator": final_model,
+                "feature_type": "factor_category_codes",
+                "feature_factor_keys": feature_factor_keys,
+                "feature_question_numbers": [],
+                "training_mode": "all_database_training_rows",
+            }
+            final_path = model_path(factor)
+            temporary_path = MODEL_DIR / f"{factor_key}.{uuid.uuid4().hex}.joblib.tmp"
+            joblib.dump(model_bundle, temporary_path)
+            staged_models.append({
+                "factor": factor,
+                "temporary_path": temporary_path,
+                "final_path": final_path,
+                "accuracy": accuracy,
+                "matrix": matrix,
+                "report": report,
+                "sample_count": len(samples),
+            })
+            summaries.append({
+                "factor": factor["name"],
+                "samples": len(samples),
+                "accuracy": round(accuracy * 100, 2) if accuracy is not None else None,
+                "class_counts": class_counts.to_dict(),
+            })
+
+        with db_connection() as conn:
+            try:
+                with conn.cursor() as cur:
+                    for item in staged_models:
+                        cur.execute("""
+                            INSERT INTO model_metrics
+                            (factor_key, sample_count, accuracy, confusion_json, report_json, model_file)
+                            VALUES(%s, %s, %s, %s, %s, %s)
+                        """, (
+                            item["factor"]["key"],
+                            item["sample_count"],
+                            item["accuracy"],
+                            json.dumps(item["matrix"]) if item["matrix"] is not None else None,
+                            json.dumps(item["report"], ensure_ascii=False),
+                            str(item["final_path"].relative_to(BASE_DIR)),
+                        ))
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+
+        for item in staged_models:
+            os.replace(item["temporary_path"], item["final_path"])
+        return summaries
+    finally:
+        for item in staged_models:
+            item["temporary_path"].unlink(missing_ok=True)
+
+
+@app.route("/admin/training/retrain", methods=["POST"])
+@admin_required
+def retrain_all_training_data():
+    try:
+        summaries = retrain_models_from_database()
+        total_samples = min(item["samples"] for item in summaries) if summaries else 0
+        flash(
+            f"Training ulang selesai. Keenam model membaca seluruh data berlabel di database "
+            f"({total_samples} submission lengkap per model).",
+            "success",
+        )
+    except Exception as error:
+        logger.exception("Training ulang seluruh data database gagal.")
+        flash(f"Training ulang gagal: {error}", "danger")
+    return redirect(url_for("confusion"))
+
+
 @app.route("/admin/training/template.csv")
 @admin_required
 def training_template():
