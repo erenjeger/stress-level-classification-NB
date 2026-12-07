@@ -133,6 +133,12 @@ def init_db():
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """,
         """
+        CREATE TABLE IF NOT EXISTS employee_code_registry (
+            employee_code VARCHAR(100) NOT NULL PRIMARY KEY,
+            first_seen_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """,
+        """
         CREATE TABLE IF NOT EXISTS dataset_import_batches (
             id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
             source_filename VARCHAR(255) NOT NULL,
@@ -269,6 +275,16 @@ def init_db():
                     cur.execute(
                         "ALTER TABLE submissions ADD INDEX idx_submissions_source (source_type, source_batch_id)"
                     )
+
+                # Reserve each legacy ID once. This keeps historical rows intact while
+                # preventing future forms/imports from reusing an existing employee code.
+                cur.execute("""
+                    INSERT IGNORE INTO employee_code_registry(employee_code)
+                    SELECT UPPER(TRIM(employee_code))
+                    FROM employees
+                    WHERE employee_code IS NOT NULL AND TRIM(employee_code) <> ''
+                    GROUP BY UPPER(TRIM(employee_code))
+                """)
             conn.commit()
         except Exception:
             conn.rollback()
@@ -431,6 +447,29 @@ def clean_optional_text(value):
     return text
 
 
+def normalize_employee_code(value):
+    """Normalize the employee's ID Number for reliable duplicate detection."""
+    text = clean_optional_text(value)
+    return text.upper() if text else None
+
+
+def validate_employee_codes(dataframe: pd.DataFrame):
+    """Require non-empty, unique ID Numbers within an uploaded file."""
+    if "employee_code" not in dataframe.columns:
+        raise ValueError("Kolom ID Number wajib tersedia. Gunakan template dataset yang disediakan.")
+    codes = dataframe["employee_code"].apply(normalize_employee_code)
+    if codes.isna().any():
+        rows = (np.flatnonzero(codes.isna().to_numpy()) + 2).tolist()[:10]
+        raise ValueError("ID Number kosong pada baris data: " + ", ".join(map(str, rows)))
+    duplicates = codes[codes.duplicated(keep=False)].drop_duplicates().tolist()
+    if duplicates:
+        shown = ", ".join(duplicates[:10])
+        suffix = " dan lainnya" if len(duplicates) > 10 else ""
+        raise ValueError(f"ID Number harus unik. Ditemukan duplikat: {shown}{suffix}.")
+    dataframe["employee_code"] = codes
+    return dataframe
+
+
 def prepare_aggregate_dataframe(dataframe: pd.DataFrame):
     """Validate six factor scores and derive categories without fabricating item answers."""
     dataframe = dataframe.copy()
@@ -453,15 +492,12 @@ def prepare_aggregate_dataframe(dataframe: pd.DataFrame):
             raise ValueError(f"Skor faktor {factor['name']} harus berada pada rentang 0–35.")
         dataframe[key] = numeric.astype(int)
 
-    for column in ("employee_code", "employee_name", "department"):
-        if column not in dataframe.columns:
-            dataframe[column] = None
-        dataframe[column] = dataframe[column].apply(clean_optional_text)
-
-    dataframe["employee_name"] = dataframe["employee_name"].where(
-        dataframe["employee_name"].notna(),
-        [f"Responden {index + 1:03d}" for index in range(len(dataframe))],
-    )
+    if "department" not in dataframe.columns:
+        dataframe["department"] = None
+    dataframe["department"] = dataframe["department"].apply(clean_optional_text)
+    dataframe = validate_employee_codes(dataframe)
+    # Do not retain or display employee names; the ID Number is the respondent identity.
+    dataframe["employee_name"] = dataframe["employee_code"]
     dataframe["total_score"] = dataframe[factor_keys].sum(axis=1)
 
     warnings = []
@@ -481,13 +517,6 @@ def prepare_aggregate_dataframe(dataframe: pd.DataFrame):
                 + ", ".join(map(str, rows))
                 + ". Periksa workbook sumber."
             )
-
-    employee_codes = dataframe["employee_code"].dropna()
-    duplicate_count = int(employee_codes.duplicated(keep=False).sum())
-    if duplicate_count:
-        warnings.append(
-            f"Ditemukan {duplicate_count} baris dengan kode karyawan duplikat. Baris sumber tetap diproses terpisah dan tidak dihapus."
-        )
 
     # Kategori target diturunkan dari skor faktor memakai ambang yang telah dipakai aplikasi.
     for factor in FACTORS:
