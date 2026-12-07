@@ -185,7 +185,7 @@ requirements.txt
 
 ## Struktur database
 
-File SQL lengkap dan idempotent tersedia pada `database/schema.sql`. Jalankan file tersebut pada koneksi MySQL/MariaDB melalui DBeaver untuk membuat database dan tabel pada instalasi baru. Untuk database lama, aplikasi menjalankan migrasi kolom dan membuat tabel registry pada startup tanpa menghapus submission historis.
+File SQL lengkap tersedia pada `database/schema.sql`, sedangkan penjelasan relasi tabel tersedia pada `database/README.md`. Jalankan file SQL tersebut pada koneksi MySQL/MariaDB melalui DBeaver untuk instalasi baru. Untuk database lama, aplikasi menjalankan migrasi kolom, indeks, dan registry pada startup tanpa menghapus submission historis.
 
 Tabel utama:
 
