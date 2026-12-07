@@ -3,7 +3,8 @@
 {% block content %}
 <section class="result-intro">
   <p class="eyebrow">SUBMISSION TERSIMPAN · #{{ submission_id }}</p>
-  <h1>Terima kasih, {{ name }}.</h1>
+  <h1>Pengisian berhasil disimpan.</h1>
+  <p class="result-department">ID Number <strong>{{ employee_code }}</strong></p>
   <p class="hero-copy">Berikut ringkasan pengolahan jawaban berdasarkan enam faktor stres kerja.</p>
   {% if department %}<p class="result-department">Departemen <strong>{{ department }}</strong></p>{% endif %}
 </section>
