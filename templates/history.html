@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Detail Pengisian #{{ person.id }} · StressCheck{% endblock %}
 {% block content %}
-<section class="page-heading"><div><p class="eyebrow">DETAIL SUBMISSION #{{ person.id }}</p><h1>{{ person.employee_name }}</h1><p class="muted">{{ person.department or 'Departemen tidak diisi' }} · {{ person.submitted_at }} · Sumber: {% if person.source_type == 'aggregate' %}Rekap skor faktor{% elif person.source_type == 'dataset' %}Dataset jawaban item{% else %}Form kuesioner{% endif %}{% if person.source_batch_id %} · Batch #{{ person.source_batch_id }}{% endif %}</p></div><a class="button button-secondary" href="{{ url_for('admin_dashboard') }}">← Dashboard</a></section>
+<section class="page-heading"><div><p class="eyebrow">DETAIL SUBMISSION #{{ person.id }}</p><h1>ID Number: {{ person.employee_code or 'Tidak tersedia' }}</h1><p class="muted">{{ person.department or 'Departemen tidak diisi' }} · {{ person.submitted_at }} · Sumber: {% if person.source_type == 'aggregate' %}Rekap skor faktor{% elif person.source_type == 'dataset' %}Dataset jawaban item{% else %}Form kuesioner{% endif %}{% if person.source_batch_id %} · Batch #{{ person.source_batch_id }}{% endif %}</p></div><a class="button button-secondary" href="{{ url_for('admin_dashboard') }}">← Dashboard</a></section>
 
 <div class="stats-grid">
   <article class="stat-card"><span class="stat-label">{% if person.source_type == 'aggregate' %}Total skor enam faktor{% else %}Total skor 30 item{% endif %}</span><strong>{{ person.total_score }}</strong><span class="stat-foot">Jumlah skor dari sumber tersimpan</span></article>
