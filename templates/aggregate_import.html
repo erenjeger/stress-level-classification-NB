@@ -2,28 +2,33 @@
 {% block title %}Analisis Submission · StressCheck{% endblock %}
 {% block content %}
 <section class="page-heading aggregate-heading">
-  <div><h1>Analisis data</h1><p class="muted">Statistik diambil dari pengisian form, dataset jawaban item, dan workbook rekap skor agregat enam faktor.</p></div>
-  <a class="button button-primary" href="{{ url_for('export_aggregate_excel', source=source_filter, department=department_filter, batch_id=batch_id, search=search_query) }}">↓ Ekspor analisis Excel</a>
+  <div><h1>Analisis data</h1><p class="muted">Ringkasan data pengisian kuesioner dan hasil analisis enam faktor stres kerja.</p></div>
+  <div class="page-actions">
+    <a class="button button-primary" href="{{ url_for('export_aggregate_excel', source=source_filter, department=department_filter, batch_id=batch_id, search=search_query) }}">Ekspor Excel</a>
+    <form method="post" action="{{ url_for('reset_all_data') }}" id="reset-all-data-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="button button-danger" type="submit">Reset seluruh data</button>
+    </form>
+  </div>
 </section>
 
 <section class="panel aggregate-filter-panel">
-  <form method="get" action="{{ url_for('import_aggregate') }}" class="aggregate-filter-form aggregate-filter-wide">
-    <label class="field"><span>Cari ID Number / submission</span><input type="search" name="search" value="{{ search_query }}" placeholder="Masukkan ID Number atau nomor submission"></label>
-    <label class="field"><span>Sumber submission</span><select name="source">
+  <form method="get" action="{{ url_for('import_aggregate') }}" class="aggregate-filter-form">
+    <label class="field"><span>Sumber data</span><select name="source">
       <option value="all" {% if source_filter == 'all' %}selected{% endif %}>Semua sumber</option>
-      <option value="aggregate" {% if source_filter == 'aggregate' %}selected{% endif %}>Rekap skor faktor perusahaan</option>
+      <option value="aggregate" {% if source_filter == 'aggregate' %}selected{% endif %}>Rekap skor faktor</option>
       <option value="dataset" {% if source_filter == 'dataset' %}selected{% endif %}>Dataset jawaban item</option>
-      <option value="form" {% if source_filter == 'form' %}selected{% endif %}>Form karyawan langsung</option>
+      <option value="form" {% if source_filter == 'form' %}selected{% endif %}>Kuesioner langsung</option>
     </select></label>
-    <label class="field"><span>Batch training</span><select name="batch_id">
+    <label class="field"><span>Batch</span><select name="batch_id">
       <option value="">Semua batch</option>
-      {% for batch in batches %}<option value="{{ batch.id }}" {% if batch_id == batch.id %}selected{% endif %}>#{{ batch.id }} · {% if batch.import_type == 'aggregate_factor_scores' %}Rekap faktor{% else %}Jawaban item{% endif %} · {{ batch.source_filename }} ({{ batch.total_records }})</option>{% endfor %}
+      {% for batch in batches %}<option value="{{ batch.id }}" {% if batch_id == batch.id %}selected{% endif %}>#{{ batch.id }} · {% if batch.import_type == 'aggregate_factor_scores' %}Rekap faktor{% else %}Jawaban item{% endif %} · {{ batch.source_filename }}</option>{% endfor %}
     </select></label>
     <label class="field"><span>Departemen</span><select name="department">
       <option value="">Semua departemen</option>
       {% for department in departments %}<option value="{{ department }}" {% if department_filter == department %}selected{% endif %}>{{ department }}</option>{% endfor %}
     </select></label>
-    <div class="filter-actions"><button class="button button-primary" type="submit">Cari / Filter</button><a class="button button-secondary" href="{{ url_for('import_aggregate') }}">Reset</a></div>
+    <div class="filter-actions"><button class="button button-primary" type="submit">Terapkan filter</button><a class="button button-secondary" href="{{ url_for('import_aggregate') }}">Reset filter</a></div>
   </form>
   {% if selected_batch %}<div class="batch-meta"><span><strong>Batch:</strong> #{{ selected_batch.id }}</span><span><strong>File:</strong> {{ selected_batch.source_filename }}</span><span><strong>Jumlah:</strong> {{ selected_batch.total_records }} responden</span><span><strong>Jenis:</strong> {% if selected_batch.import_type == 'aggregate_factor_scores' %}Rekap skor faktor{% else %}Jawaban item{% endif %}</span><span><strong>Diimpor:</strong> {{ selected_batch.imported_at }}</span></div>{% endif %}
 </section>
@@ -89,7 +94,20 @@
 </section>
 
 <section class="report-section aggregate-section">
-  <div class="section-heading"><div><h2>Data submission</h2></div><span class="muted small">Menampilkan {{ rows|length }} dari {{ total_filtered }} submission</span></div>
+  <div class="section-heading">
+    <div><h2>Data submission</h2><p class="muted small">Cari ID Number untuk menemukan data karyawan yang sudah mengisi kuesioner.</p></div>
+    <span class="muted small">Menampilkan {{ rows|length }} dari {{ total_filtered }} submission</span>
+  </div>
+  <form method="get" action="{{ url_for('import_aggregate') }}" class="submission-search-form">
+    <input type="hidden" name="source" value="{{ source_filter }}">
+    <input type="hidden" name="batch_id" value="{{ batch_id or '' }}">
+    <input type="hidden" name="department" value="{{ department_filter }}">
+    <label class="field"><span>Cari ID Number / nomor submission</span><input type="search" name="search" value="{{ search_query }}" placeholder="Contoh: 2251002"></label>
+    <div class="filter-actions">
+      <button class="button button-primary" type="submit">Cari</button>
+      {% if search_query %}<a class="button button-secondary" href="{{ url_for('import_aggregate', source=source_filter, batch_id=batch_id, department=department_filter) }}">Hapus pencarian</a>{% endif %}
+    </div>
+  </form>
   {% if rows %}<div class="table-wrap"><table class="aggregate-detail-table">
     <thead><tr><th>Submission</th><th>ID Number</th><th>Departemen</th><th>Sumber</th><th>Batch</th><th>Ketaksaan</th><th>Konflik</th><th>Beban Kuantitatif</th><th>Beban Kualitatif</th><th>Karir</th><th>Tanggung Jawab</th><th>Total</th></tr></thead>
     <tbody>{% for row in rows %}<tr>
@@ -106,4 +124,28 @@
 {% else %}
 <section class="panel section-panel"><div class="empty-state">Belum ada submission yang cocok. Import dataset dari halaman <a class="text-link" href="{{ url_for('training') }}">Training Model</a> atau isi kuesioner melalui halaman publik.</div></section>
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    const form = document.getElementById("reset-all-data-form");
+    if (!form) return;
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const confirmed = window.confirm(
+        "Reset seluruh data StressCheck? Semua submission, jawaban, hasil analisis, riwayat import, evaluasi, dan model training akan dihapus. Akun admin tetap tersimpan."
+      );
+      if (!confirmed) return;
+
+      const phrase = window.prompt('Untuk melanjutkan, ketik: HAPUS SEMUA DATA');
+      if (phrase !== "HAPUS SEMUA DATA") {
+        window.alert("Reset dibatalkan. Teks konfirmasi tidak cocok.");
+        return;
+      }
+      form.submit();
+    });
+  })();
+</script>
 {% endblock %}
