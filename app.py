@@ -1842,6 +1842,10 @@ def export_aggregate_excel():
 @admin_required
 def reset_all_data():
     """Delete research/test data and trained model files while preserving admin accounts."""
+    if request.form.get("confirmation") != "HAPUS SEMUA DATA":
+        flash("Reset dibatalkan karena konfirmasi tidak valid.", "warning")
+        return redirect(url_for("import_aggregate"))
+
     try:
         with db_connection() as conn:
             try:
