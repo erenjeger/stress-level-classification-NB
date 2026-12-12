@@ -36,6 +36,14 @@
             <div><span>Total data</span><strong>{{ row.sample_count }}</strong></div>
             <div><span>Split</span><strong>75% : 25%</strong></div>
           </div>
+          {% if row.evaluation_info and row.evaluation_info.source_counts %}
+            <p class="evaluation-source-breakdown">
+              <strong>Sumber data training:</strong>
+              Dataset jawaban item {{ row.evaluation_info.source_counts.dataset or 0 }} ·
+              Rekap skor {{ row.evaluation_info.source_counts.aggregate or 0 }} ·
+              Kuesioner langsung {{ row.evaluation_info.source_counts.form or 0 }}
+            </p>
+          {% endif %}
 
           <div class="metric-highlight">
             <strong>{{ "%.2f"|format(row.accuracy * 100) }}%</strong>
@@ -82,8 +90,8 @@
 
       {% if row.live_count %}
         <div class="evaluation-live">
-          <h3>Hasil kuesioner langsung</h3>
-          <p class="muted small">{{ row.live_count }} pengisian. Persentase berikut menunjukkan kesesuaian prediksi model dengan kategori aturan skor, bukan akurasi terhadap label ahli.</p>
+          <h3>Prediksi saat kuesioner diisi</h3>
+          <p class="muted small">{{ row.live_count }} pengisian. Ini adalah perbandingan prediksi yang tersimpan saat pengisian dengan kategori aturan skor; bukan evaluasi holdout model terbaru.</p>
           <div class="metric-highlight"><strong>{{ "%.2f"|format(row.live_accuracy * 100) }}%</strong><span>Kesesuaian dengan aturan skor</span></div>
         </div>
       {% endif %}
@@ -94,6 +102,6 @@
 {% endif %}
 
 <div class="notice notice-info evaluation-note">
-  <strong>Cara membaca:</strong> akurasi adalah persentase seluruh prediksi yang benar pada data uji. Recall menunjukkan seberapa banyak data dari suatu kelas berhasil dikenali. Precision menunjukkan ketepatan saat model memprediksi kelas tersebut. F1-score merangkum precision dan recall.
+  <strong>Catatan:</strong> kuesioner langsung ikut digunakan saat Training Ulang. Kategori targetnya diambil dari aturan skor masing-masing faktor.
 </div>
 {% endblock %}
