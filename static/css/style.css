@@ -948,3 +948,35 @@ td strong { color: var(--ink); }
   .training-simple-submit { align-items: stretch; flex-direction: column; }
   .training-simple-submit .button { width: 100%; }
 }
+
+
+/* Clear evaluation split and per-class metrics */
+.evaluation-factor { padding-top: 22px; }
+.evaluation-factor > .section-heading { align-items: center; }
+.evaluation-split {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+  margin: 13px 0;
+}
+.evaluation-split > div {
+  display: grid;
+  gap: 4px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.evaluation-split span { color: var(--muted); font-size: .72rem; }
+.evaluation-split strong { color: var(--ink); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.evaluation-factor .metric-highlight { margin: 13px 0 18px; }
+.evaluation-factor h3 { margin: 20px 0 9px; font-size: .94rem; }
+.evaluation-class-table { max-width: 760px; }
+.evaluation-class-table td:not(:first-child), .evaluation-class-table th:not(:first-child) { text-align: center; font-variant-numeric: tabular-nums; }
+.evaluation-live { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.evaluation-live h3 { margin-top: 0; }
+.evaluation-note { margin-top: 24px; }
+@media (max-width: 720px) {
+  .evaluation-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .evaluation-class-table { min-width: 560px; }
+}
