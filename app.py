@@ -1717,13 +1717,22 @@ def import_aggregate():
     if source_filter == "form":
         batch_id = None
 
+    # Summary cards/charts follow the source, batch, and department filters.
+    # The ID search is intentionally limited to the Data Submission table below.
     factor_rows = get_submission_factor_rows(
+        source_filter=source_filter,
+        department=department_filter or None,
+        batch_id=batch_id,
+    )
+    report, _ = build_submission_aggregate_report(factor_rows)
+
+    table_factor_rows = get_submission_factor_rows(
         source_filter=source_filter,
         department=department_filter or None,
         batch_id=batch_id,
         search=search_query or None,
     )
-    report, submission_rows = build_submission_aggregate_report(factor_rows)
+    _, submission_rows = build_submission_aggregate_report(table_factor_rows)
 
     page_size = 25
     total_filtered = len(submission_rows)
@@ -1827,6 +1836,54 @@ def export_aggregate_excel():
         download_name="analisis_submission_stres_karyawan.xlsx",
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
+
+
+@app.route("/admin/reset-data", methods=["POST"])
+@admin_required
+def reset_all_data():
+    """Delete research/test data and trained model files while preserving admin accounts."""
+    try:
+        with db_connection() as conn:
+            try:
+                with conn.cursor() as cur:
+                    # Delete child rows first to respect foreign-key relationships.
+                    for table_name in (
+                        "factor_results",
+                        "answers",
+                        "submissions",
+                        "aggregate_factor_scores",
+                        "aggregate_import_batches",
+                        "dataset_import_batches",
+                        "employees",
+                        "employee_code_registry",
+                        "model_metrics",
+                    ):
+                        cur.execute(f"DELETE FROM {table_name}")
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+
+        deleted_models = 0
+        for factor in FACTORS:
+            path = model_path(factor)
+            try:
+                if path.exists():
+                    path.unlink()
+                    deleted_models += 1
+            except OSError:
+                logger.exception("Tidak dapat menghapus file model %s saat reset.", path)
+
+        flash(
+            "Seluruh data submission, jawaban, hasil faktor, riwayat import, dan evaluasi telah dihapus. "
+            f"{deleted_models} file model dihapus. Akun administrator tetap tersimpan.",
+            "success",
+        )
+    except Exception:
+        logger.exception("Reset seluruh data StressCheck gagal.")
+        flash("Reset gagal. Tidak semua data dihapus; periksa log aplikasi dan database.", "danger")
+
+    return redirect(url_for("import_aggregate"))
 
 
 @app.route("/admin/confusion")
