@@ -907,20 +907,31 @@ def retrain_models_from_database():
         with conn.cursor() as cur:
             cur.execute("""
                 SELECT s.id AS submission_id, s.source_type,
-                       fr.factor_key, fr.factor_score, fr.training_label
+                       fr.factor_key, fr.factor_score,
+                       CASE
+                           WHEN s.source_type='form' THEN fr.rule_class
+                           ELSE fr.training_label
+                       END AS effective_training_label
                 FROM submissions s
                 JOIN factor_results fr ON fr.submission_id=s.id
-                WHERE s.source_type IN ('dataset', 'aggregate')
-                  AND fr.training_label IS NOT NULL
+                WHERE s.source_type IN ('dataset', 'aggregate', 'form')
+                  AND (
+                      (s.source_type='form' AND fr.rule_class IS NOT NULL)
+                      OR
+                      (s.source_type IN ('dataset', 'aggregate') AND fr.training_label IS NOT NULL)
+                  )
                 ORDER BY s.id, fr.factor_key
             """)
             records = cur.fetchall()
 
     grouped = {}
     for record in records:
-        grouped.setdefault(record["submission_id"], {})[record["factor_key"]] = {
+        sample = grouped.setdefault(record["submission_id"], {
+            "_source_type": record["source_type"],
+        })
+        sample[record["factor_key"]] = {
             "score": int(record["factor_score"]),
-            "label": record["training_label"],
+            "label": record["effective_training_label"],
         }
 
     usable = {
@@ -985,6 +996,11 @@ def retrain_models_from_database():
                     output_dict=True, zero_division=0,
                 )
 
+            source_counts = {
+                "dataset": sum(1 for sample in samples if sample.get("_source_type") == "dataset"),
+                "aggregate": sum(1 for sample in samples if sample.get("_source_type") == "aggregate"),
+                "form": sum(1 for sample in samples if sample.get("_source_type") == "form"),
+            }
             report["_evaluation"] = {
                 "total_count": len(samples),
                 "train_count": train_size if can_evaluate else None,
@@ -993,6 +1009,8 @@ def retrain_models_from_database():
                 "test_percent": 25,
                 "split_method": "stratified",
                 "evaluated": bool(can_evaluate),
+                "source_counts": source_counts,
+                "form_label_basis": "rule_class",
             }
 
             final_model = CategoricalNB(min_categories=len(CLASSES), alpha=1.0)
@@ -1021,6 +1039,7 @@ def retrain_models_from_database():
                 "samples": len(samples),
                 "accuracy": round(accuracy * 100, 2) if accuracy is not None else None,
                 "class_counts": class_counts.to_dict(),
+                "source_counts": source_counts,
             })
 
         with db_connection() as conn:
@@ -1058,8 +1077,12 @@ def retrain_all_training_data():
     try:
         summaries = retrain_models_from_database()
         total_samples = min(item["samples"] for item in summaries) if summaries else 0
+        source_counts = summaries[0].get("source_counts", {}) if summaries else {}
         flash(
-            f"Training ulang selesai. Keenam model membaca seluruh data berlabel di database "
+            "Training ulang selesai. Data yang digunakan: "
+            f"{source_counts.get('dataset', 0)} dataset jawaban item, "
+            f"{source_counts.get('aggregate', 0)} rekap skor, dan "
+            f"{source_counts.get('form', 0)} kuesioner langsung "
             f"({total_samples} submission lengkap per model).",
             "success",
         )
@@ -1252,6 +1275,11 @@ def training():
                 "test_percent": 25,
                 "split_method": "stratified",
                 "evaluated": bool(can_evaluate),
+                "source_counts": {
+                    "dataset": len(dataframe) if source_type == "dataset" else 0,
+                    "aggregate": len(dataframe) if source_type == "aggregate" else 0,
+                    "form": 0,
+                },
             }
 
             final_model = CategoricalNB(min_categories=min_categories, alpha=1.0)
