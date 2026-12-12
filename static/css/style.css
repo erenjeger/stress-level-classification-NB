@@ -882,3 +882,11 @@ td strong { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) {
   .app-sidebar, .sidebar-backdrop { transition-duration: .01ms !important; }
 }
+
+@media (max-width: 720px) {
+  .submission-search-form { align-items: stretch; flex-direction: column; }
+  .submission-search-form .filter-actions { width: 100%; }
+  .submission-search-form .filter-actions .button { flex: 1; justify-content: center; }
+  .page-actions #reset-all-data-form { width: 100%; }
+  .page-actions #reset-all-data-form .button { width: 100%; }
+}
