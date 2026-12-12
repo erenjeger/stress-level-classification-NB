@@ -148,6 +148,8 @@ File yang sama persis (SHA-256 identik) ditolak untuk mencegah duplikasi batch. 
 ## Analisis Submission
 
 Menu **Analisis Submission** membaca data dari `submissions` dan `factor_results`, dengan:
+- Pencarian ID Number atau nomor submission berada di bagian **Data submission**, bukan di filter ringkasan di bagian atas.
+- Tombol **Reset seluruh data** tersedia untuk admin. Tombol meminta konfirmasi dengan mengetik `HAPUS SEMUA DATA`; tindakan ini menghapus seluruh submission, jawaban, hasil faktor, riwayat import, registry ID, metrik evaluasi, dan enam file model. Akun administrator serta struktur tabel tetap dipertahankan.
 - Pencarian berdasarkan ID Number atau nomor submission, serta filter sumber, batch, dan departemen.
 - Jumlah submission, identitas responden, rerata skor faktor, dan jumlah departemen.
 - Rerata, minimum, maksimum, dan distribusi kategori enam faktor.
