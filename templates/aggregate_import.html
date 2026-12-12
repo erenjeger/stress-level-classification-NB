@@ -34,17 +34,7 @@
 </section>
 
 <div class="notice notice-info aggregate-note">
-  <strong>Interpretasi kategori:</strong>
-  {% if source_filter == 'aggregate' %}
-    kategori untuk workbook rekap dihitung dari skor agregat per faktor dengan ambang ≤ 9 Ringan, 10–24 Sedang, dan > 24 Berat. Kategori ini adalah target turunan dari skor, bukan label teks asli dari perusahaan.
-  {% elif source_filter == 'dataset' %}
-    distribusi kategori berasal dari <code>training_label</code> yang disertakan bersama dataset jawaban item.
-  {% elif source_filter == 'form' %}
-    distribusi kategori berasal dari <code>predicted_class</code> jika model tersedia; jika belum, aplikasi menggunakan fallback aturan skor.
-  {% else %}
-    hasil menggabungkan kategori turunan workbook rekap, label dataset jawaban item, prediksi model pada form, dan fallback aturan skor. Periksa sumber kategori pada setiap faktor.
-  {% endif %}
-  Label training tidak dianggap sebagai prediksi Naive Bayes.
+  **Cara membaca data:** kategori berasal dari rekap skor, label dataset, prediksi model, atau aturan skor. Label training bukan hasil prediksi model.
 </div>
 
 {% if report.respondents %}
