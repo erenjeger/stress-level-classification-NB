@@ -890,3 +890,61 @@ td strong { color: var(--ink); }
   .page-actions #reset-all-data-form { width: 100%; }
   .page-actions #reset-all-data-form .button { width: 100%; }
 }
+
+
+/* Simplified training page */
+.training-page-heading { align-items: center; margin-bottom: 24px; }
+.training-page-heading h1 { margin: 0; }
+.training-simple {
+  max-width: 860px;
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+}
+.training-simple-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 17px;
+}
+.training-simple-heading h2 { margin: 0; font-size: 1.12rem; }
+.training-simple-templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.training-simple-templates .button { min-height: 36px; font-size: .78rem; }
+.training-simple-form { display: grid; gap: 16px; padding-top: 18px; }
+.training-simple-form .field { max-width: 100%; }
+.training-simple-form input[type="file"] {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink-soft);
+  font-size: .8rem;
+}
+.training-simple-submit {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.training-simple-submit p { margin: 0; }
+.training-history-simple { max-width: 1000px; margin-top: 30px; }
+.training-history-simple .section-heading { margin-bottom: 12px; }
+.training-history-simple .section-heading h2 { margin: 0; font-size: 1.05rem; }
+@media (max-width: 720px) {
+  .training-simple { padding: 17px; }
+  .training-simple-templates { display: grid; grid-template-columns: 1fr; }
+  .training-simple-templates .button { justify-content: center; }
+  .training-simple-submit { align-items: stretch; flex-direction: column; }
+  .training-simple-submit .button { width: 100%; }
+}
