@@ -28,14 +28,6 @@
 
       {% if row.trained_at %}
         <p class="muted small">Training terakhir: {{ row.trained_at }}</p>
-
-        {% if row.accuracy is not none %}
-          <div class="evaluation-split">
-            <div><span>Data latih</span><strong>{{ row.evaluation_info.train_count if row.evaluation_info and row.evaluation_info.train_count is not none else '—' }}</strong></div>
-            <div><span>Data uji</span><strong>{{ row.evaluation_info.test_count if row.evaluation_info and row.evaluation_info.test_count is not none else '—' }}</strong></div>
-            <div><span>Total data</span><strong>{{ row.sample_count }}</strong></div>
-            <div><span>Split</span><strong>75% : 25%</strong></div>
-          </div>
           {% if row.evaluation_info and row.evaluation_info.source_counts %}
             <p class="evaluation-source-breakdown">
               <strong>Sumber data training:</strong>
@@ -45,6 +37,13 @@
             </p>
           {% endif %}
 
+        {% if row.accuracy is not none %}
+          <div class="evaluation-split">
+            <div><span>Data latih</span><strong>{{ row.evaluation_info.train_count if row.evaluation_info and row.evaluation_info.train_count is not none else '—' }}</strong></div>
+            <div><span>Data uji</span><strong>{{ row.evaluation_info.test_count if row.evaluation_info and row.evaluation_info.test_count is not none else '—' }}</strong></div>
+            <div><span>Total data</span><strong>{{ row.sample_count }}</strong></div>
+            <div><span>Split</span><strong>75% : 25%</strong></div>
+          </div>
           <div class="metric-highlight">
             <strong>{{ "%.2f"|format(row.accuracy * 100) }}%</strong>
             <span>Akurasi keseluruhan pada data uji</span>
