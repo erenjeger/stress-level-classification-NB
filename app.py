@@ -902,7 +902,7 @@ def training_template_aggregate():
 
 
 def retrain_models_from_database():
-    """Train all six models from every labeled dataset/aggregate submission in the database."""
+    """Retrain all six models from uploaded datasets, aggregate rows, and direct form submissions."""
     with db_connection() as conn:
         with conn.cursor() as cur:
             cur.execute("""
