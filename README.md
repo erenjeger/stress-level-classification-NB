@@ -158,9 +158,16 @@ Menu **Analisis Submission** membaca data dari `submissions` dan `factor_results
 
 ### Training ulang dan evaluasi kuesioner langsung
 
-Tombol **Training ulang dari seluruh data** pada halaman Evaluasi membaca seluruh submission dari sumber `dataset` dan `aggregate` yang mempunyai enam `training_label` lengkap. Data dari kuesioner langsung tidak otomatis menjadi data training karena tidak memiliki label ground-truth independen. Training ulang membentuk fitur dari kategori lima faktor lain agar data mentah dan rekap agregat dapat dipakai bersama dalam representasi fitur yang sama.
+Tombol **Training ulang dari seluruh data** pada halaman Evaluasi membaca seluruh submission dari tiga sumber:
+- `dataset`: dataset jawaban item, memakai enam `training_label`.
+- `aggregate`: rekap enam skor faktor, memakai enam `training_label`.
+- `form`: kuesioner langsung, memakai `rule_class` (kategori yang diturunkan dari skor faktor) sebagai label training.
 
-Evaluasi kuesioner langsung dihitung ulang setiap kali halaman Evaluasi dibuka. Yang dibandingkan adalah `predicted_class` model dengan `rule_class` dari skor pada submission form baru. Angka ini disebut **kesesuaian terhadap aturan skor**, bukan akurasi independen terhadap label ahli.
+Dengan demikian, setiap kuesioner langsung yang sudah tersimpan dan memiliki enam faktor lengkap ikut dimasukkan ketika tombol Training Ulang ditekan. Aplikasi menampilkan jumlah data dari masing-masing sumber pada halaman Evaluasi. Training ulang membentuk fitur dari kategori lima faktor lain agar seluruh sumber menggunakan representasi fitur yang sama.
+
+Label kuesioner langsung berasal dari aturan skor aplikasi, bukan penilaian ahli yang independen. Karena itu, metrik holdout setelah sumber `form` dimasukkan mengukur kemampuan model mempelajari label turunan aturan skor; metrik tersebut tidak boleh ditafsirkan sebagai validasi independen terhadap tingkat stres karyawan.
+
+Bagian **Prediksi saat kuesioner diisi** tetap merupakan perbandingan historis antara `predicted_class` yang tersimpan ketika responden mengirim form dan `rule_class` saat itu, bukan evaluasi holdout model hasil training ulang terbaru.
 
 Tabel `aggregate_import_batches` dan `aggregate_factor_scores` dari versi impor lama tetap dipertahankan untuk menjaga data historis. Dashboard saat ini berpusat pada tabel submission.
 
