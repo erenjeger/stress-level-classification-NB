@@ -985,6 +985,16 @@ def retrain_models_from_database():
                     output_dict=True, zero_division=0,
                 )
 
+            report["_evaluation"] = {
+                "total_count": len(samples),
+                "train_count": train_size if can_evaluate else None,
+                "test_count": test_size if can_evaluate else None,
+                "train_percent": 75,
+                "test_percent": 25,
+                "split_method": "stratified",
+                "evaluated": bool(can_evaluate),
+            }
+
             final_model = CategoricalNB(min_categories=len(CLASSES), alpha=1.0)
             final_model.fit(features, labels)
             model_bundle = {
@@ -1233,6 +1243,16 @@ def training():
                     y_test, predicted_test, labels=CLASSES, target_names=CLASSES,
                     output_dict=True, zero_division=0,
                 )
+
+            report["_evaluation"] = {
+                "total_count": len(dataframe),
+                "train_count": train_size if can_evaluate else None,
+                "test_count": test_size if can_evaluate else None,
+                "train_percent": 75,
+                "test_percent": 25,
+                "split_method": "stratified",
+                "evaluated": bool(can_evaluate),
+            }
 
             final_model = CategoricalNB(min_categories=min_categories, alpha=1.0)
             final_model.fit(features, labels)
@@ -1948,6 +1968,22 @@ def confusion():
                     row[column] = json.loads(value)
                 except json.JSONDecodeError:
                     row[column] = None
+
+        report_data = row.get("report_json") or {}
+        evaluation_info = report_data.get("_evaluation", {}) if isinstance(report_data, dict) else {}
+        # Backward compatibility for earlier records using the same 75:25 split.
+        if row.get("accuracy") is not None and not evaluation_info and row.get("sample_count"):
+            old_test_count = math.ceil(int(row["sample_count"]) * 0.25)
+            evaluation_info = {
+                "total_count": int(row["sample_count"]),
+                "train_count": int(row["sample_count"]) - old_test_count,
+                "test_count": old_test_count,
+                "train_percent": 75,
+                "test_percent": 25,
+                "split_method": "stratified",
+                "evaluated": True,
+            }
+        row["evaluation_info"] = evaluation_info
 
         live = live_by_factor.get(factor["key"], {"actual": [], "predicted": []})
         row["live_count"] = len(live["actual"])
