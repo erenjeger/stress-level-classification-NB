@@ -100,7 +100,6 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
-@contextmanager
 def get_local_network_ip():
     """Return this computer's LAN IPv4 address, or use FLASK_LAN_HOST override."""
     configured_host = os.getenv("FLASK_LAN_HOST", "").strip()
@@ -131,6 +130,7 @@ def build_local_questionnaire_url():
     return f"http://{lan_ip}:{port}/"
 
 
+@contextmanager
 def db_connection():
     """Buka koneksi MySQL/MariaDB dan selalu tutup setelah digunakan."""
     conn = pymysql.connect(
