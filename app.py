@@ -895,10 +895,12 @@ def admin_dashboard():
     try:
         questionnaire_url = build_local_questionnaire_url()
         qr_available = True
-    except Exception:
+        qr_error = None
+    except Exception as error:
         logger.exception("Alamat jaringan lokal untuk QR tidak ditemukan.")
         questionnaire_url = None
         qr_available = False
+        qr_error = str(error)
 
     return render_template(
         "admin_dashboard.html",
@@ -909,6 +911,7 @@ def admin_dashboard():
         factors=FACTORS,
         questionnaire_url=questionnaire_url,
         qr_available=qr_available,
+        qr_error=qr_error,
     )
 
 
