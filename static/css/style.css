@@ -980,3 +980,45 @@ td strong { color: var(--ink); }
   .evaluation-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .evaluation-class-table { min-width: 560px; }
 }
+
+.local-questionnaire-panel {
+  display: flex;
+  max-width: 780px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 18px 0 22px;
+  padding: 20px 22px;
+}
+.local-questionnaire-copy { min-width: 0; }
+.local-questionnaire-copy .eyebrow { margin-bottom: 7px; }
+.local-questionnaire-copy h2 { margin: 0 0 7px; font-size: 1.08rem; }
+.local-questionnaire-copy p { max-width: 430px; margin: 0 0 9px; }
+.local-questionnaire-url {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  color: var(--ink-soft);
+  font-size: .78rem;
+}
+.local-questionnaire-qr {
+  display: grid;
+  width: 164px;
+  height: 164px;
+  flex: 0 0 164px;
+  place-items: center;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fff;
+}
+.local-questionnaire-qr img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.local-questionnaire-qr-placeholder { color: var(--muted); font-size: .72rem; text-align: center; }
+@media (max-width: 600px) {
+  .local-questionnaire-panel { align-items: flex-start; flex-direction: column-reverse; }
+  .local-questionnaire-qr { width: 148px; height: 148px; flex-basis: 148px; align-self: center; }
+}
