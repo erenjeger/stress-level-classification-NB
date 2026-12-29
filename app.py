@@ -102,6 +102,13 @@ logger = logging.getLogger(__name__)
 
 def get_local_network_ip():
     """Return this computer's LAN IPv4 address, or use FLASK_LAN_HOST override."""
+    bind_host = os.getenv("FLASK_HOST", "0.0.0.0").strip().lower()
+    if bind_host in {"127.0.0.1", "localhost"}:
+        raise RuntimeError(
+            "FLASK_HOST masih mengarah ke localhost. Ubah menjadi 0.0.0.0 pada file .env "
+            "agar HP dapat mengakses aplikasi melalui Wi-Fi."
+        )
+
     configured_host = os.getenv("FLASK_LAN_HOST", "").strip()
     if configured_host:
         return configured_host
@@ -109,10 +116,13 @@ def get_local_network_ip():
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         # UDP connect selects the active network interface; it does not send payload data.
-        probe.connect(("8.8.8.8", 80))
-        lan_ip = probe.getsockname()[0]
-        if lan_ip and not lan_ip.startswith("127."):
-            return lan_ip
+        try:
+            probe.connect(("8.8.8.8", 80))
+            lan_ip = probe.getsockname()[0]
+            if lan_ip and not lan_ip.startswith("127."):
+                return lan_ip
+        except OSError:
+            pass
     finally:
         probe.close()
 
