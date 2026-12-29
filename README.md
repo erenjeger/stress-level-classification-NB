@@ -95,6 +95,20 @@ Tabel dibuat otomatis. Akun admin pertama dibuat dari `ADMIN_USERNAME` dan `ADMI
 
 Jika variabel admin diubah setelah akun sudah dibuat, password lama tidak otomatis diganti.
 
+### Kuesioner melalui QR Code tanpa hosting
+
+Dashboard admin menyediakan QR Code untuk membuka formulir kuesioner dari HP. Fitur ini menggunakan jaringan lokal; tidak memerlukan hosting atau domain publik.
+
+1. Pastikan komputer yang menjalankan Flask dan HP terhubung ke Wi-Fi yang sama (hindari Guest Wi-Fi atau jaringan dengan client isolation).
+2. Pada file `.env` lokal, ubah `FLASK_HOST=127.0.0.1` menjadi `FLASK_HOST=0.0.0.0`. Contoh konfigurasi baru sudah menggunakan nilai tersebut.
+3. Jalankan `pip install -r requirements.txt` agar paket pembuat QR Code terpasang.
+4. Restart aplikasi dengan `python app.py`, lalu login admin dan buka Dashboard.
+5. Pindai QR Code pada bagian **Bagikan kuesioner** menggunakan kamera HP. Link akan menuju alamat IPv4 lokal komputer.
+6. Jika Windows Defender Firewall meminta izin, izinkan Python pada jaringan **Private**. Jangan membuka port MySQL ke jaringan.
+7. Jika alamat otomatis tidak tepat (misalnya komputer memakai beberapa adapter Wi-Fi/VPN), atur `FLASK_LAN_HOST=192.168.x.x` pada `.env` menggunakan alamat IPv4 komputer yang benar, lalu restart Flask.
+
+Form di HP tetap mengirim jawaban ke Flask di komputer dan disimpan oleh koneksi MySQL lokal komputer tersebut. Komputer harus tetap menyala dan Flask tetap berjalan selama pengisian. Akses tidak tersedia dari luar Wi-Fi/jaringan lokal; untuk akses lintas lokasi memang diperlukan hosting atau VPN yang dikonfigurasi khusus.
+
 ## Alur import workbook rekap skor faktor
 
 Menu **Training Model** kini memprioritaskan workbook Excel rekap dari perusahaan, misalnya `Psikologi 1(1).xlsx`. Parser mencari header pada 15 baris pertama di setiap sheet. Workbook sumber yang sudah diperiksa memiliki header pada baris ke-4 di sheet `Yang dikirim`.
