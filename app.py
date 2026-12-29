@@ -7,6 +7,7 @@ import logging
 import math
 import os
 import re
+import socket
 import unicodedata
 import uuid
 from contextlib import contextmanager
@@ -100,6 +101,36 @@ logger = logging.getLogger(__name__)
 
 
 @contextmanager
+def get_local_network_ip():
+    """Return this computer's LAN IPv4 address, or use FLASK_LAN_HOST override."""
+    configured_host = os.getenv("FLASK_LAN_HOST", "").strip()
+    if configured_host:
+        return configured_host
+
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        # UDP connect selects the active network interface; it does not send payload data.
+        probe.connect(("8.8.8.8", 80))
+        lan_ip = probe.getsockname()[0]
+        if lan_ip and not lan_ip.startswith("127."):
+            return lan_ip
+    finally:
+        probe.close()
+
+    for address in socket.gethostbyname_ex(socket.gethostname())[2]:
+        if address and not address.startswith("127."):
+            return address
+    raise RuntimeError(
+        "Alamat IP jaringan lokal tidak ditemukan. Isi FLASK_LAN_HOST pada file .env."
+    )
+
+
+def build_local_questionnaire_url():
+    lan_ip = get_local_network_ip()
+    port = int(os.getenv("FLASK_PORT", "5000"))
+    return f"http://{lan_ip}:{port}/"
+
+
 def db_connection():
     """Buka koneksi MySQL/MariaDB dan selalu tutup setelah digunakan."""
     conn = pymysql.connect(
@@ -778,6 +809,37 @@ def admin_logout():
     return redirect(url_for("admin_login"))
 
 
+@app.route("/admin/questionnaire-qr.png")
+@admin_required
+def questionnaire_qr():
+    """Generate an offline/local-network QR code for the public questionnaire."""
+    try:
+        import qrcode
+    except ImportError:
+        abort(503, description="Paket qrcode belum terpasang. Jalankan pip install -r requirements.txt.")
+
+    try:
+        questionnaire_url = build_local_questionnaire_url()
+        qr = qrcode.QRCode(
+            version=None,
+            error_correction=qrcode.constants.ERROR_CORRECT_M,
+            box_size=9,
+            border=4,
+        )
+        qr.add_data(questionnaire_url)
+        qr.make(fit=True)
+        image = qr.make_image(fill_color="black", back_color="white").convert("RGB")
+        output = io.BytesIO()
+        image.save(output, format="PNG")
+        output.seek(0)
+        response = send_file(output, mimetype="image/png", max_age=0)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+    except Exception as error:
+        logger.exception("QR kuesioner gagal dibuat.")
+        abort(503, description=f"QR Code tidak dapat dibuat: {error}")
+
+
 @app.route("/admin")
 @admin_required
 def admin_dashboard():
@@ -820,6 +882,14 @@ def admin_dashboard():
             )
             metrics = cur.fetchall()
 
+    try:
+        questionnaire_url = build_local_questionnaire_url()
+        qr_available = True
+    except Exception:
+        logger.exception("Alamat jaringan lokal untuk QR tidak ditemukan.")
+        questionnaire_url = None
+        qr_available = False
+
     return render_template(
         "admin_dashboard.html",
         rows=rows,
@@ -827,6 +897,8 @@ def admin_dashboard():
         distribution=distribution,
         metrics=metrics,
         factors=FACTORS,
+        questionnaire_url=questionnaire_url,
+        qr_available=qr_available,
     )
 
 
@@ -2068,7 +2140,7 @@ if __name__ == "__main__":
             "dan periksa pengaturan pada file .env."
         )
     app.run(
-        host=os.getenv("FLASK_HOST", "127.0.0.1"),
+        host=os.getenv("FLASK_HOST", "0.0.0.0"),
         port=int(os.getenv("FLASK_PORT", "5000")),
         debug=os.getenv("FLASK_DEBUG", "false").lower() == "true",
     )
