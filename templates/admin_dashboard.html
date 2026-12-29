@@ -13,6 +13,27 @@
   </div>
 </section>
 
+<section class="panel local-questionnaire-panel" aria-labelledby="local-questionnaire-title">
+  <div class="local-questionnaire-copy">
+    <p class="eyebrow">KUESIONER MELALUI HP</p>
+    <h2 id="local-questionnaire-title">Bagikan kuesioner</h2>
+    <p class="muted small">Pindai QR Code menggunakan kamera HP. HP dan komputer harus terhubung ke Wi-Fi yang sama.</p>
+    {% if qr_available %}
+      <code class="local-questionnaire-url">{{ questionnaire_url }}</code>
+      <p class="muted small">Jawaban akan langsung tersimpan ke database di komputer ini.</p>
+    {% else %}
+      <p class="notice notice-warning">Alamat jaringan lokal belum ditemukan. Atur FLASK_LAN_HOST pada file .env.</p>
+    {% endif %}
+  </div>
+  <div class="local-questionnaire-qr">
+    {% if qr_available %}
+      <img src="{{ url_for('questionnaire_qr') }}" alt="QR Code untuk membuka formulir kuesioner StressCheck">
+    {% else %}
+      <div class="local-questionnaire-qr-placeholder">QR belum tersedia</div>
+    {% endif %}
+  </div>
+</section>
+
 <section class="stats-grid" aria-label="Ringkasan statistik">
   <article class="stat-card">
     <span class="stat-label">Submission tersimpan</span>
