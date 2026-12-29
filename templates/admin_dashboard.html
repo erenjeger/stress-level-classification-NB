@@ -22,7 +22,7 @@
       <code class="local-questionnaire-url">{{ questionnaire_url }}</code>
       <p class="muted small">Jawaban akan langsung tersimpan ke database di komputer ini.</p>
     {% else %}
-      <p class="notice notice-warning">Alamat jaringan lokal belum ditemukan. Atur FLASK_LAN_HOST pada file .env.</p>
+      <p class="notice notice-warning">{{ qr_error or "Periksa konfigurasi jaringan lokal pada file .env." }}</p>
     {% endif %}
   </div>
   <div class="local-questionnaire-qr">
@@ -135,5 +135,3 @@
   {% endif %}
 </section>
 {% endblock %}
-
-{% block scripts %}{% endblock %}
